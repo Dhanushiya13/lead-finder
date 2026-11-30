@@ -1,0 +1,242 @@
+{
+  "name": "LinkedIn Lead Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "linkedin-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        32
+      ],
+      "id": "15853c87-cbf6-4634-9352-912972272a6f",
+      "name": "Webhook",
+      "webhookId": "c14e0603-8d17-4aac-9765-9ecc4d46e5b5"
+    },
+    {
+      "parameters": {
+        "jsCode": "const company = $json.body.company;\nconst role = $json.body.role;\nconst location = $json.body.location;\n\nreturn [{\n  json: {\n    query: `site:linkedin.com/in \"${role}\" \"${company}\" \"${location}\"`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        32
+      ],
+      "id": "70c4d89a-27f5-4feb-a3c3-ee4ad39645c7",
+      "name": "Google Search Query"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google"
+            },
+            {
+              "name": "q",
+              "value": "={{$json.query}}"
+            },
+            {
+              "name": "api_key",
+              "value": "2062a986e03e2dc1150be3e57e4aa8c2a8b5f76da611e5c0cc351f82c0487d40"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        32
+      ],
+      "id": "29af76d1-e082-41bf-aea2-26b1cdaab905",
+      "name": "SERP API"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1248,
+        32
+      ],
+      "id": "e179848b-0f60-478d-9033-bae43e1b3b68",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{$json.organic_results}}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a strict data extraction engine.\n\nExtract EXACTLY 10 LinkedIn profiles from the input.\n\nReturn ONLY a valid JSON array.\n\nFormat:\n[\n  {\n    \"Name\": \"Full name of person\",\n    \"Title\": \"Job role ONLY\",\n    \"Company\": \"Company name\",\n    \"Location\": \"City or Country\",\n    \"LinkedIn\": \"Full LinkedIn profile URL\"\n  }\n]\n\nRules:\n- Remove company from title\n- If missing → \"N/A\"\n- Do not return anything except JSON"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        32
+      ],
+      "id": "a9611dfe-d3e2-44dd-9d10-ae7b62fe33b5",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "respondWith": "binary",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1472,
+        32
+      ],
+      "id": "7b42f70d-7c15-4dcb-a313-209646cdbef8",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        752,
+        256
+      ],
+      "id": "400c5de9-2128-44a9-a5e3-7d66b2204780",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "w6Ljd1qg3QfXbZDJ",
+          "name": "Groq account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json.text || $json.data || JSON.stringify($json);\n\n// clean escaped characters\nraw = raw.replace(/\\\\n/g, '');\nraw = raw.replace(/\\\\\"/g, '\"');\nraw = raw.replace(/\\\\\\//g, '/');\n\n// extract only JSON part (important fix)\nconst jsonMatch = raw.match(/\\[.*\\]/s);\n\nif (!jsonMatch) {\n  throw new Error(\"No JSON array found in LLM output\");\n}\n\nconst parsed = JSON.parse(jsonMatch[0]);\n\nreturn parsed.map(item => ({\n  json: {\n    Name: item.Name || \"N/A\",\n    Title: item.Title || \"N/A\",\n    Company: item.Company || \"N/A\",\n    Location: item.Location || \"N/A\",\n    LinkedIn: item.LinkedIn || \"N/A\"\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        32
+      ],
+      "id": "79bdbf59-b8f4-41a3-9fed-cfdb2dec9043",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Google Search Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Search Query": {
+      "main": [
+        [
+          {
+            "node": "SERP API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SERP API": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "460f367b-46c1-40e9-a783-9e8f3a470d6f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "aa481f1b114b5c4c9e0b7873a3960c8c4b8658ae4b1c4ac09f8417e6f5d3de3a"
+  },
+  "id": "j3E38Q7nXD2CeZ0w",
+  "tags": []
+}
